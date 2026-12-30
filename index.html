@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Я люблю тебя</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #030106;
+    }
+
+    body {
+      font-family: Georgia, "Times New Roman", serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene" aria-label="Светящийся цветок из слов «Я люблю тебя»"></canvas>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+
+    const phrase = "Я люблю тебя";
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let stars = [];
+    let particles = [];
+    let pointer = { x: -1000, y: -1000 };
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      stars = Array.from({ length: Math.floor((width * height) / 6500) }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        radius: Math.random() * 1.5 + 0.3,
+        phase: Math.random() * Math.PI * 2,
+        speed: Math.random() * 1.8 + 0.4
+      }));
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+
+    function addParticle(x, y, power = 1) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = (Math.random() * 2.5 + 0.5) * power;
+
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        decay: Math.random() * 0.018 + 0.009,
+        size: Math.random() * 2.5 + 1,
+        hue: Math.random() > 0.5 ? 325 : 42
+      });
+    }
+
+    canvas.addEventListener("pointermove", (event) => {
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+
+      if (Math.random() < 0.28) {
+        addParticle(pointer.x, pointer.y, 0.45);
+      }
+    });
+
+    canvas.addEventListener("pointerleave", () => {
+      pointer.x = -1000;
+      pointer.y = -1000;
+    });
+
+    canvas.addEventListener("click", (event) => {
+      for (let i = 0; i < 34; i++) {
+        addParticle(event.clientX, event.clientY, 2.2);
+      }
+    });
+
+    function drawBackground(time) {
+      ctx.fillStyle = "#030106";
+      ctx.fillRect(0, 0, width, height);
+
+      const glow = ctx.createRadialGradient(
+        width / 2, height * 0.43, 5,
+        width / 2, height * 0.43, Math.min(width, height) * 0.65
+      );
+
+      glow.addColorStop(0, "rgba(72, 12, 55, 0.22)");
+      glow.addColorStop(0.48, "rgba(28, 7, 36, 0.12)");
+      glow.addColorStop(1, "rgba(3, 1, 6, 0)");
+
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, width, height);
+
+      for (const star of stars) {
+        const twinkle = 0.35 + (Math.sin(time * star.speed + star.phase) + 1) * 0.32;
+
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 220, 245, ${twinkle})`;
+        ctx.shadowColor = "#ff8bd8";
+        ctx.shadowBlur = star.radius * 5;
+        ctx.fill();
+      }
+
+      ctx.shadowBlur = 0;
+
+      if (pointer.x > 0) {
+        const cursorGlow = ctx.createRadialGradient(
+          pointer.x, pointer.y, 0,
+          pointer.x, pointer.y, 95
+        );
+        cursorGlow.addColorStop(0, "rgba(255, 80, 190, 0.11)");
+        cursorGlow.addColorStop(1, "rgba(255, 80, 190, 0)");
+
+        ctx.fillStyle = cursorGlow;
+        ctx.fillRect(pointer.x - 95, pointer.y - 95, 190, 190);
+      }
+    }
+
+    function drawParticles() {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vx *= 0.985;
+        p.vy *= 0.985;
+        p.life -= p.decay;
+
+        if (p.life <= 0) {
+          particles.splice(i, 1);          continue;
+        }
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${p.hue}, 100%, 75%, ${p.life})`;
+        ctx.shadowColor = `hsla(${p.hue}, 100%, 65%, ${p.life})`;
+        ctx.shadowBlur = 14;
+        ctx.fill();
+      }
+
+      ctx.shadowBlur = 0;
+    }
+
+    function makePetalPath(context, radius) {
+      context.beginPath();
+      context.moveTo(0, 0);
+      context.bezierCurveTo(
+        -radius * 0.48, -radius * 0.15,
+        -radius * 0.42, -radius * 0.90,
+        0, -radius
+      );
+      context.bezierCurveTo(
+        radius * 0.42, -radius * 0.90,
+        radius * 0.48, -radius * 0.15,
+        0, 0
+      );
+      context.closePath();
+    }
+
+    function makeFlowerPath(context, radius) {
+      for (let i = 0; i < 5; i++) {
+        context.save();
+        context.rotate((Math.PI * 2 * i) / 5);
+        makePetalPath(context, radius);
+        context.restore();
+      }
+    }
+
+    function drawLeaf(context, radius, side, y) {
+      context.save();
+
+      context.beginPath();
+      context.moveTo(0, y);
+      context.bezierCurveTo(
+        side * radius * 0.16, y - radius * 0.26,
+        side * radius * 0.39, y - radius * 0.27,
+        side * radius * 0.49, y - radius * 0.16
+      );
+      context.bezierCurveTo(
+        side * radius * 0.36, y - radius * 0.015,
+        side * radius * 0.14, y + radius * 0.11,
+        0, y
+      );
+      context.closePath();
+      context.clip();
+
+      context.fillStyle = "rgba(25, 180, 110, 0.12)";
+      context.fill();
+
+      const fontSize = Math.max(9, Math.min(13, radius * 0.052));
+      const lineHeight = fontSize * 1.35;
+      context.font = `bold ${fontSize}px Georgia, serif`;
+      context.textBaseline = "middle";
+      context.fillStyle = "#8affb7";
+      context.shadowColor = "#38ff9b";
+      context.shadowBlur = 10;
+
+      for (let row = y - radius * 0.25; row < y + radius * 0.18; row += lineHeight) {
+        for (let x = -radius * 0.52; x < radius * 0.52; x += radius * 0.43) {
+          context.fillText(phrase, x, row);
+        }
+      }
+
+      context.restore();
+    }
+
+    function drawStemAndLeaves(radius) {
+      const stemEnd = radius * 1.78;
+
+      const stemGradient = ctx.createLinearGradient(0, radius * 0.45, 0, stemEnd);
+      stemGradient.addColorStop(0, "#b5ffcf");
+      stemGradient.addColorStop(0.35, "#35e98b");
+      stemGradient.addColorStop(1, "#16854f");
+
+      ctx.beginPath();
+      ctx.moveTo(0, radius * 0.48);
+      ctx.bezierCurveTo(
+        radius * 0.06, radius * 0.93,
+        -radius * 0.08, radius * 1.42,
+        radius * 0.015, stemEnd
+      );
+
+      ctx.strokeStyle = stemGradient;
+      ctx.lineWidth = Math.max(2, radius * 0.025);
+      ctx.lineCap = "round";
+      ctx.shadowColor = "#2cff91";
+      ctx.shadowBlur = 16;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      drawLeaf(ctx, radius, -1, radius * 1.02);
+      drawLeaf(ctx, radius, 1, radius * 1.36);
+    }
+
+    function drawFlower(radius, time) {
+      const pulse = 1 + Math.sin(time * 1.5) * 0.018;
+
+      ctx.save();
+      ctx.scale(pulse, pulse);
+
+      drawStemAndLeaves(radius);
+
+      ctx.save();
+      makeFlowerPath(ctx, radius);
+      ctx.clip();
+
+      const petalFill = ctx.createLinearGradient(0, -radius, 0, radius);
+      petalFill.addColorStop(0, "rgba(255, 110, 190, 0.12)");
+      petalFill.addColorStop(0.5, "rgba(255, 45, 155, 0.08)");
+      petalFill.addColorStop(1, "rgba(255, 185, 100, 0.10)");
+      ctx.fillStyle = petalFill;
+      ctx.fillRect(-radius * 1.3, -radius * 1.3, radius * 2.6, radius * 2.6);
+
+      const fontSize = Math.max(12, Math.min(21, radius * 0.085));
+      const lineHeight = fontSize * 1.32;
+      ctx.font = `bold ${fontSize}px Georgia, "Times New Roman", serif`;
+      ctx.textBaseline = "middle";
+
+      const phraseWidth = ctx.measureText(phrase).width + fontSize * 0.9;
+      const textGradient = ctx.createLinearGradient(0, -radius, 0, radius);
+      textGradient.addColorStop(0, "#fff4ce");
+      textGradient.addColorStop(0.3, "#ff91d2");      textGradient.addColorStop(0.68, "#ff55b8");
+      textGradient.addColorStop(1, "#ffd18b");
+
+      ctx.fillStyle = textGradient;
+      ctx.shadowColor = "#ff51bd";
+      ctx.shadowBlur = 15;
+
+      let rowIndex = 0;
+      for (let y = -radius * 1.15; y <= radius * 1.15; y += lineHeight) {
+        const offset = rowIndex % 2 ? phraseWidth * 0.48 : 0;
+
+        for (let x = -radius * 1.35 + offset; x <= radius * 1.35; x += phraseWidth) {
+          ctx.fillText(phrase, x, y);
+        }
+
+        rowIndex++;
+      }
+
+      ctx.restore();
+
+      // Светящиеся контуры лепестков
+      ctx.save();
+      ctx.lineWidth = Math.max(1, radius * 0.009);
+      ctx.strokeStyle = "rgba(255, 205, 235, 0.64)";
+      ctx.shadowColor = "#ff55c6";
+      ctx.shadowBlur = 18;
+
+      for (let i = 0; i < 5; i++) {
+        ctx.save();
+        ctx.rotate((Math.PI * 2 * i) / 5);
+        makePetalPath(ctx, radius);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      // Светящийся центр цветка
+      const centerGlow = ctx.createRadialGradient(0, 0, 1, 0, 0, radius * 0.16);
+      centerGlow.addColorStop(0, "rgba(255, 255, 220, 0.96)");
+      centerGlow.addColorStop(0.35, "rgba(255, 205, 115, 0.88)");
+      centerGlow.addColorStop(1, "rgba(255, 105, 180, 0)");
+
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.16, 0, Math.PI * 2);
+      ctx.fillStyle = centerGlow;
+      ctx.shadowColor = "#ffd36e";
+      ctx.shadowBlur = 25;
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function animate(now) {
+      const time = now / 1000;
+
+      drawBackground(time);
+      drawParticles();
+
+      const radius = Math.min(width * 0.32, height * 0.30, 245);
+      const centerX = width / 2;
+      const centerY = height * 0.405;
+
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      drawFlower(radius, time);
+      ctx.restore();
+
+      requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
