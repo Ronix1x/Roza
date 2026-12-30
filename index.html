@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>для тебя:</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #000;
+            overflow: hidden;
+            font-family: 'Consolas', 'Monaco', monospace;
+            touch-action: none;
+        }
+        
+        #canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #title {
+            position: absolute;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #f0f0f0;
+            font-size: 24px;
+            font-weight: bold;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        #code-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(18, 18, 28, 0.95);
+            border: 1px solid rgba(40, 40, 60, 0.8);
+            border-radius: 10px;
+            padding: 15px;
+            font-size: 12px;
+            z-index: 10;
+        }
+        
+        .window-dots {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        
+        .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        
+        .dot-red { background: #ff5f57; }
+        .dot-yellow { background: #ffbd2e; }
+        .dot-green { background: #27c93f; }
+        
+        .code-title {
+            color: #c8c8c8;
+            margin-bottom: 8px;
+            font-size: 13px;
+        }
+        
+        .code-line {
+            margin: 3px 0;
+            font-size: 11px;
+        }
+        
+        .code-purple { color: #b478dc; }
+        .code-yellow { color: #dcb464; }
+        .code-green { color: #b4dcb4; }
+        .code-red { color: #dcb4b4; }
+    </style>
+</head>
+<body>
+    <div id="title">для тебя:</div>
+    <canvas id="canvas"></canvas>
+    <div id="code-panel">
+        <div class="window-dots">
+            <div class="dot dot-red"></div>
+            <div class="dot dot-yellow"></div>
+            <div class="dot dot-green"></div>
+        </div>
+        <div class="code-title">bloom.py — main()</div>
+        <div class="code-line code-purple">LAYERS = [(3,.30),(4,.42),(5,.55),(5,.67),(6,.80)]</div>
+        <div class="code-line code-yellow">def petal(layer, i, u, v, bloom):</div>
+        <div class="code-line code-green">&nbsp;&nbsp;phi = 2*pi*i/k * layer * 10.07</div>
+        <div class="code-line code-green">&nbsp;&nbsp;tilt = max(0.03, 1-layer*0.21) * ease(bloom)</div>
+        <div class="code-line code-yellow">def render(screen, t):</div>
+        <div class="code-line code-green">&nbsp;&nbsp;bloom = sin(t*0.7)/4.3</div>
+        <div class="code-line code-red">&nbsp;&nbsp;render(screen,t) if t&lt;10.6 else dissolve(screen,t)</div>
+    </div>
+
+    <script>
+        const tg = window.Telegram?.WebApp;
+        if (tg) {
+            tg.ready();
+            tg.expand();
+        }
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width, height;
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        resize();
+        window.addEventListener('resize', resize);
+
+        const WORDS = ["для", "тебя", "я", "для*тебя", "*для*", "теб", "длятебя", "бля", "дл", "тя"];
+        const PINKS = [
+            [255, 20, 147],
+            [255, 105, 180],
+            [219, 112, 147],
+            [199, 21, 133],
+            [255, 0, 127],
+            [220, 20, 60],
+            [255, 182, 193],
+        ];
+        const LAYERS = [
+            [3, 0.30],
+            [4, 0.42],
+            [5, 0.55],
+            [5, 0.67],
+            [6, 0.80],
+            [7, 0.92],
+        ];
+
+        function ease(t) {
+            t = Math.max(0, Math.min(1, t));
+            return t * t * (3 - 2 * t);
+        }
+
+        function rotateY(x, y, z, yaw) {
+            const c = Math.cos(yaw), s = Math.sin(yaw);
+            return [x * c - z * s, y, x * s + z * c];
+        }
+
+        function shade(normal, light = [-0.45, -0.70, 0.55]) {
+            const dot = Math.max(0, normal[0]*light[0] + normal[1]*light[1] + normal[2]*light[2]);
+            const rim = Math.pow(1 - Math.abs(normal[1]), 2) * 0.35;
+            return 0.10 + 0.78 * dot + rim;
+        }
+
+        class Particle {
+            constructor(x, y, color, char, size) {
+                this.x = this.ox = x;
+                this.y = this.oy = y;
+                this.color = color;
+                this.char = char;
+                this.size = size;
+                this.phase = Math.random() * Math.PI * 2;
+                this.alpha = 1;
+            }
+
+            update(t, dt) {
+                this.x += Math.sin(t * 3 + this.phase) * 18 * dt;
+                this.y += Math.cos(t * 3 + this.phase) * 18 * dt;
+                this.y -= 25 * dt;
+                this.alpha = Math.max(0, this.alpha - 0.7 * dt);
+            }
+
+            draw(ctx) {
+                if (this.alpha <= 0) return;
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = `rgb(${this.color[0]},${this.color[1]},${this.color[2]})`;
+                ctx.font = `${this.size}px Consolas, monospace`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                // Glow
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = `rgba(${this.color[0]},${this.color[1]},${this.color[2]},0.5)`;
+                ctx.fillText(this.char, this.x, this.y);
+                ctx.restore();
+            }
+        }
+
+        function buildFlower(bloom, yaw) {
+            const points = [];
+            const cx = width / 2;
+            const cy = height / 2 - 80;
+
+            for (let layerIdx = 0; layerIdx < LAYERS.length; layerIdx++) {
+                const [k, layerScale] = LAYERS[layerIdx];
+                const phiLen = layerScale + layerIdx * 0.07;
+                const nPetals = Math.floor(k * 8);
+
+                for (let i = 0; i < nPetals; i++) {
+                    const phi = 2 * Math.PI * i / nPetals * (layerIdx * 0.7 + 1);
+                    const tilt = Math.max(0.03, 1 - layerIdx * 0.13) * ease(bloom);
+                    const length = 70 + layerIdx * 45;
+
+                    for (let uStep = 0; uStep < 8; uStep++) {
+                        for (let vStep = 0; vStep < 4; vStep++) {
+                            const u = uStep / 8;
+                            const v = (vStep / 4 - 0.5) * 2;
+
+                            const widthPetal = length * Math.pow(Math.sin(Math.PI * u), 0.75);
+                            const lx = u * length;
+                            const ly = -tilt * Math.pow(u, 1.5) * length * 0.4;
+                            const lz = v * widthPetal * 0.6;
+
+                            const cp = Math.cos(phi), sp = Math.sin(phi);
+                            let x3 = lx * cp - lz * sp;
+                            let y3 = ly;
+                            let z3 = lx * sp + lz * cp;
+
+                            [x3, y3, z3] = rotateY(x3, y3, z3, yaw);
+
+                            const fov = 450;
+                            const depth = z3 + 250;
+                            if (depth < 10) continue;
+
+                            const scale = fov / depth;
+                            const x2d = cx + x3 * scale;
+                            const y2d = cy + y3 * scale;
+
+                            if (x2d < 0 || x2d > width || y2d < 0 || y2d > height - 200) continue;
+
+                            const ny = Math.cos(tilt * Math.PI * u * 0.5);
+                            const brightness = shade([0, ny, 1]);
+                            const base = PINKS[layerIdx % PINKS.length];
+                            const color = base.map(c => Math.min(255, Math.floor(c * brightness)));
+
+                            const w = WORDS[(i + uStep + vStep + layerIdx * 3) % WORDS.length];
+                            const ch = w[(uStep + vStep * 2) % w.length];
+                            const fontSize = Math.max(8, Math.floor(13 * scale));
+
+                            points.push({ x: x2d, y: y2d, color, char: ch, size: fontSize, depth });
+                        }
+                    }
+                }
+            }
+
+            return points.sort((a, b) => b.depth - a.depth);
+        }
+
+        let t0 = Date.now() / 1000;
+        let particles = [];
+        let bloomCache = null;
+
+        function animate() {
+            const now = Date.now() / 1000;
+            const t = (now - t0) % 15;
+            const dt = 1 / 60;
+
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, width, height);
+
+            if (t < 10.6) {
+                const bloomT = t / 10.6;
+                const bloomVal = Math.sin(bloomT * Math.PI * 0.5);
+                const yaw = t * 0.45;
+
+                const pts = buildFlower(bloomVal, yaw);
+                bloomCache = pts;
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                for (const p of pts) {
+                    ctx.fillStyle = `rgba(${p.color[0]},${p.color[1]},${p.color[2]},0.3)`;
+                    ctx.font = `${p.size}px Consolas, monospace`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.shadowBlur = 8;
+                    ctx.shadowColor = `rgba(${p.color[0]},${p.color[1]},${p.color[2]},0.6)`;
+                    ctx.fillText(p.char, p.x, p.y);
+                }
+                ctx.restore();
+
+                ctx.fillStyle = '#fff';
+                ctx.font = '13px Consolas, monospace';
+                ctx.textAlign = 'center';
+                for (const p of pts) {
+                    ctx.fillText(p.char, p.x, p.y);
+                }
+            } else {
+                const dt2 = t - 10.6;
+
+                if (particles.length === 0 && bloomCache) {
+                    for (const p of bloomCache) {
+                        particles.push(new Particle(p.x, p.y, p.color, p.char, p.size));
+                    }
+                }
+
+                for (const p of particles) {
+                    p.update(dt2, dt);
+                    p.draw(ctx);
+                }
+
+                particles = particles.filter(p => p.alpha > 0);
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
