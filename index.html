@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>для тебя:</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Consolas,Monaco,monospace}
+canvas{display:block;width:100%;height:100%}
+#title{position:fixed;top:32px;left:0;right:0;text-align:center;color:#f0f0f0;font-size:22px;font-weight:bold;pointer-events:none;z-index:2}
+#panel{position:fixed;bottom:16px;left:16px;right:16px;background:rgba(18,18,28,.96);border:1px solid rgba(50,50,70,.8);border-radius:10px;padding:14px 16px;z-index:2}
+.dots{display:flex;gap:7px;margin-bottom:8px}
+.dot{width:11px;height:11px;border-radius:50%}
+.dr{background:#ff5f57}.dy{background:#ffbd2e}.dg{background:#27c93f}
+.pt{color:#c8c8c8;font-size:12px;margin-bottom:6px}
+.cl{font-size:11px;margin:2px 0}
+.cp{color:#b478dc}.cy{color:#dcb464}.cg{color:#b4dcb4}.cr{color:#dcb4b4}
+</style>
+</head>
+<body>
+<div id="title">для тебя:</div>
+<canvas id="cv"></canvas>
+<div id="panel">
+  <div class="dots"><div class="dot dr"></div><div class="dot dy"></div><div class="dot dg"></div></div>
+  <div class="pt">bloom.py — main()</div>
+  <div class="cl cp">LAYERS = [(3,.30),(4,.42),(5,.55),(5,.67),(6,.80)]</div>
+  <div class="cl cy">def petal(layer, i, u, v, bloom):</div>
+  <div class="cl cg">&nbsp;&nbsp;phi = 2*pi*i/k * layer * 10.07</div>
+  <div class="cl cg">&nbsp;&nbsp;tilt = max(0.03, 1-layer*0.21) * ease(bloom)</div>
+  <div class="cl cy">def render(screen, t):</div>
+  <div class="cl cg">&nbsp;&nbsp;bloom = sin(t*0.7)/4.3</div>
+  <div class="cl cr">&nbsp;&nbsp;render(screen,t) if t&lt;10.6 else dissolve(screen,t)</div>
+</div>
+
+<script>
+const tg = window.Telegram?.WebApp; if (tg){tg.ready();tg.expand();}
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+let W, H;
+function resize(){
+  W = cv.width = innerWidth;
+  H = cv.height = innerHeight;
+}
+resize();
+addEventListener('resize', resize);
+
+const WORDS = ["для","тебя","я","для*тебя","*для*","теб","длятебя"];
+const PINKS = [[255,20,147],[255,105,180],[219,112,147],[199,21,133],[255,0,127]];
+const LAYERS = [[3,.30],[4,.42],[5,.55],[5,.67],[6,.80],[7,.92]];
+
+const ease = t => { t = Math.max(0, Math.min(1, t)); return t*t*(3-2*t); };
+
+function shade(ny){
+  const d = Math.max(0, ny*0.70);
+  const r = (1 - Math.abs(ny))**2 * 0.35;
+  return 0.10 + 0.78*d + r;
+}
+
+class Particle {
+  constructor(x,y,col,ch,s){
+    this.x=x; this.y=y; this.col=col; this.ch=ch; this.s=s;
+    this.ph=Math.random()*6.283; this.a=1;
+  }
+  update(dt,t2){
+    this.x += Math.sin(t2*3+this.ph)*14*dt;
+    this.y += (Math.cos(t2*3+this.ph)*14 - 22)*dt;
+    this.a = Math.max(0, this.a - 0.7*dt);
+  }
+  draw(){
+    if(this.a<=0) return;
+    ctx.globalAlpha = this.a;
+    ctx.fillStyle = this.col;
+    ctx.font = this.s+'px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(this.ch, this.x, this.y);
+    ctx.globalAlpha = 1;
+  }
+}
+
+function buildFlower(bloom, yaw){
+  const pts = [];
+  const cx = W/2, cy = H/2 - 50;
+  const fov = 400, cam = 200;
+
+  for(let li=0; li<LAYERS.length; li++){
+    const k = LAYERS[li][0];
+    const np = Math.floor(k * 3);
+    const lb = Math.max(0, Math.min(1, bloom*1.6 - li*0.09));
+    const f = ease(lb);
+    const len = (60 + li*40) * f;
+    const tilt = Math.max(0.03, 1 - li*0.13) * f;
+    const budR = 10 * (1 - f);
+
+    for(let i=0; i<np; i++){
+      const phi = 6.283 * i / np * (li*0.7 + 1);
+      const cp = Math.cos(phi), sp = Math.sin(phi);
+
+      for(let u=0; u<4; u++){
+        for(let v=0; v<2; v++){
+          const uu = u/4, vv = (v - 0.5)*2;
+          const w = len * Math.sin(Math.PI*uu)**0.75;
+          let lx = uu*len, ly = -tilt*(uu**1.5)*len*0.4, lz = vv*w*0.6;
+
+          // бутон: разброс по окружности, чтобы не было белой линии
+          lx += cp * budR;
+          lz += sp * budR;
+
+          // поворот лепестка вокруг оси цветка
+          let x1 = lx*cp - lz*sp;
+          let y1 = ly;
+          let z1 = lx*sp + lz*cp;
+
+          // глобальный yaw вокруг Y
+          const cy2 = Math.cos(yaw), sy = Math.sin(yaw);
+          const x2 = x1*cy2 - z1*sy;
+          const z2 = x1*sy + z1*cy2;
+
+          const depth = z2 + cam;
+          if(depth < 10) continue;
+          const sc = fov / depth;
+          const x2d = cx + x2*sc;
+          const y2d = cy + y1*sc;
+
+          if(x2d<0 || x2d>W || y2d<0 || y2d>H) continue;
+
+          const ny = Math.cos(tilt*Math.PI*uu*0.5);
+          const br = shade(ny);
+          const base = PINKS[li % PINKS.length];
+          const col = `rgb(${Math.min(255,base[0]*br|0)},${Math.min(255,base[1]*br|0)},${Math.min(255,base[2]*br|0)})`;
+
+          const wd = WORDS[(i+u+v+li*3) % WORDS.length];
+          const ch = wd[(u+v*2) % wd.length];
+          const fs = Math.max(8, Math.min(14, 10*sc));
+
+          pts.push({x:x2d, y:y2d, col, ch, s:fs});
+        }
+      }
+    }
+  }
+  return pts;
+}
+
+let t0 = performance.now()/1000;
+let parts = [];
+let cache = null;
+let last = 0;
+
+function frame(now){
+  requestAnimationFrame(frame);
+  if(now - last < 33) return;
+  last = now;
+
+  const t = ((now/1000) - t0) % 15;
+  const dt = 0.033;
+
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+
+  if(t < 10.6){
+    const bv = Math.sin((t/10.6) * 1.5708);
+    const yaw = t * 0.45;
+    const pts = buildFlower(bv, yaw);
+    cache = pts;
+
+    // свечение: крупный полупрозрачный слой
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for(const p of pts){
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = p.col;
+      ctx.font = (p.s*1.8)+'px monospace';
+      ctx.fillText(p.ch, p.x, p.y);
+    }
+    // чёткий слой
+    ctx.globalAlpha = 1;
+    for(const p of pts){
+      ctx.fillStyle = p.col;
+      ctx.font = p.s+'px monospace';
+      ctx.fillText(p.ch, p.x, p.y);
+    }
+  } else {
+    const t2 = t - 10.6;
+    if(parts.length === 0 && cache){
+      for(const p of cache){
+        parts.push(new Particle(p.x, p.y, p.col, p.ch, p.s));
+      }
+    }
+    for(const p of parts){ p.update(dt, t2); p.draw(); }
+    parts = parts.filter(p => p.a > 0);
+  }
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
